@@ -1,0 +1,143 @@
+// This is your Prisma schema file
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  EMPLOYEE
+  MANAGER
+  ADMIN
+}
+
+enum ExpenseStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+  PAID
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Company {
+  id        String   @id @default(uuid())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users         User[]
+  expenses      Expense[]
+  approvalRules ApprovalRule[]
+
+  @@map("companies")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  firstName String
+  lastName  String
+  role      UserRole @default(EMPLOYEE)
+  companyId String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company            Company    @relation(fields: [companyId], references: [id])
+  expenses           Expense[]
+  approvalsGiven     Approval[] @relation("ApproverApprovals")
+  managedApprovalRules ApprovalRule[] @relation("ManagedApprovalRules")
+
+  @@index([companyId])
+  @@index([email])
+  @@map("users")
+}
+
+model Expense {
+  id          String        @id @default(uuid())
+  amount      Decimal       @db.Decimal(10, 2)
+  category    String
+  description String
+  expenseDate DateTime
+  status      ExpenseStatus @default(PENDING)
+  submittedAt DateTime?
+  userId      String
+  companyId   String
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  user      User       @relation(fields: [userId], references: [id])
+  company   Company    @relation(fields: [companyId], references: [id])
+  approvals Approval[]
+  files     File[]
+
+  @@index([userId])
+  @@index([companyId])
+  @@index([status])
+  @@index([expenseDate])
+  @@map("expenses")
+}
+
+model ApprovalRule {
+  id                 String   @id @default(uuid())
+  name               String
+  minAmount          Decimal  @db.Decimal(10, 2)
+  maxAmount          Decimal? @db.Decimal(10, 2)
+  approverRole       UserRole
+  requiredApprovals  Int      @default(1)
+  approverId         String?
+  companyId          String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  company  Company @relation(fields: [companyId], references: [id])
+  approver User?   @relation("ManagedApprovalRules", fields: [approverId], references: [id])
+
+  @@index([companyId])
+  @@index([minAmount, maxAmount])
+  @@map("approval_rules")
+}
+
+model Approval {
+  id         String         @id @default(uuid())
+  status     ApprovalStatus @default(PENDING)
+  comments   String?
+  expenseId  String
+  approverId String
+  approvedAt DateTime?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  expense  Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  approver User    @relation("ApproverApprovals", fields: [approverId], references: [id])
+
+  @@index([expenseId])
+  @@index([approverId])
+  @@index([status])
+  @@map("approvals")
+}
+
+model File {
+  id        String   @id @default(uuid())
+  filename  String
+  originalName String
+  mimeType  String
+  size      Int
+  path      String
+  expenseId String
+  createdAt DateTime @default(now())
+
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+
+  @@index([expenseId])
+  @@map("files")
+}
